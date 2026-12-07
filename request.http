@@ -1,0 +1,468 @@
+# =====================================================================
+#  Pruebas de la API - Sistema de Gestión de Reservas para Coworking
+#  Requiere la extensión REST Client de VS Code (humao.rest-client).
+#
+#  Antes de probar:
+#   1. SQL Server con los scripts del repo EF---Desarrollo-Backend---SQL.
+#   2. Redis en ejecución.
+#   3. Keycloak con keycloak/realm-coworking.json importado.
+#   4. API iniciada: npm run start:dev
+#
+#  Ejecutar primero los "LOGIN" (sección 1): los tokens se guardan en
+#  variables y los usan las demás peticiones. Los tokens duran 30 minutos.
+#  Los códigos (UUID) son los de la carga inicial (DML/04_carga_inicial.sql).
+# =====================================================================
+
+@puerto = 3000
+@baseUrl = http://localhost:{{puerto}}/api/v1
+@tokenUrl = http://localhost:8080/realms/coworking/protocol/openid-connect/token
+@clientId = coworking-api
+
+@tokenAdmin = {{loginAdmin.response.body.access_token}}
+@tokenAna = {{loginAna.response.body.access_token}}
+@tokenLuis = {{loginLuis.response.body.access_token}}
+
+@sedeMiraflores = 10000000-0000-4000-8000-000000000001
+@sedeSanIsidro = 10000000-0000-4000-8000-000000000002
+@salaPacifico = 20000000-0000-4000-8000-000000000001
+@salaHuaca = 20000000-0000-4000-8000-000000000002
+@cabinaFocus = 20000000-0000-4000-8000-000000000003
+@salaOlivarInactiva = 20000000-0000-4000-8000-000000000006
+@salaPuente = 20000000-0000-4000-8000-000000000008
+@usuarioLuis = 30000000-0000-4000-8000-000000000003
+@usuarioCarla = 30000000-0000-4000-8000-000000000004
+
+# Fechas relativas al día en que se ejecuta (hora local de la PC, Lima).
+@manana = {{$localDatetime 'YYYY-MM-DD' 1 d}}
+@pasadoManana = {{$localDatetime 'YYYY-MM-DD' 2 d}}
+@ayer = {{$localDatetime 'YYYY-MM-DD' -1 d}}
+
+
+#######################################################################
+# 0. SALUD (público, sin token)
+#######################################################################
+
+### 0.1 Estado de la API, SQL Server y Redis -> 200
+GET {{baseUrl}}/salud
+
+
+#######################################################################
+# 1. LOGIN EN KEYCLOAK (proveedor de identidad)
+#######################################################################
+
+### 1.1 Login administrador (rol admin)
+# @name loginAdmin
+POST {{tokenUrl}}
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&client_id={{clientId}}&username=admin&password=Admin123*&scope=openid
+
+### 1.2 Login Ana Torres (rol usuario)
+# @name loginAna
+POST {{tokenUrl}}
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&client_id={{clientId}}&username=ana&password=Ana123*&scope=openid
+
+### 1.3 Login Luis Ramírez (rol usuario)
+# @name loginLuis
+POST {{tokenUrl}}
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&client_id={{clientId}}&username=luis&password=Luis123*&scope=openid
+
+
+#######################################################################
+# 2. AUTENTICACIÓN EN LA API
+#######################################################################
+
+### 2.1 Perfil del usuario autenticado (vincula el usuario de Keycloak con SQL Server) -> 200
+GET {{baseUrl}}/auth/perfil
+Authorization: Bearer {{tokenAna}}
+
+### 2.2 Perfil del administrador -> 200 (roles: admin, usuario)
+GET {{baseUrl}}/auth/perfil
+Authorization: Bearer {{tokenAdmin}}
+
+### 2.3 Sin token -> 401
+GET {{baseUrl}}/sedes
+
+### 2.4 Token inválido -> 401
+GET {{baseUrl}}/sedes
+Authorization: Bearer token-invalido
+
+
+#######################################################################
+# 3. SEDES
+#######################################################################
+
+### 3.1 Listar sedes (la 2.ª vez se responde desde la caché de Redis) -> 200
+GET {{baseUrl}}/sedes
+Authorization: Bearer {{tokenAna}}
+
+### 3.2 Obtener una sede -> 200
+GET {{baseUrl}}/sedes/{{sedeMiraflores}}
+Authorization: Bearer {{tokenAna}}
+
+### 3.3 Código que no es UUID -> 400
+GET {{baseUrl}}/sedes/123
+Authorization: Bearer {{tokenAna}}
+
+### 3.4 Crear sede (admin) -> 201 (repetirla -> 409, nombre duplicado)
+# @name crearSede
+POST {{baseUrl}}/sedes
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "nombre": "Sede Surco",
+  "direccion": "Av. Primavera 1050",
+  "distrito": "Santiago de Surco"
+}
+
+### 3.5 Actualizar sede (admin) -> 200
+PATCH {{baseUrl}}/sedes/{{crearSede.response.body.codigo}}
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "direccion": "Av. Primavera 1100"
+}
+
+### 3.6 Crear sede con rol usuario -> 403
+POST {{baseUrl}}/sedes
+Authorization: Bearer {{tokenAna}}
+Content-Type: application/json
+
+{
+  "nombre": "Sede No Autorizada",
+  "direccion": "Calle 123",
+  "distrito": "Lima"
+}
+
+### 3.7 Validación del DTO: campos inválidos -> 400 con detalles
+POST {{baseUrl}}/sedes
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "nombre": "S",
+  "direccion": "",
+  "distrito": 123
+}
+
+### 3.8 Validación del DTO: propiedad no permitida -> 400
+POST {{baseUrl}}/sedes
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "nombre": "Sede Chorrillos",
+  "direccion": "Av. Huaylas 200",
+  "distrito": "Chorrillos",
+  "esAdmin": true
+}
+
+### 3.9 Middleware de validación: cuerpo que no es JSON -> 415
+POST {{baseUrl}}/sedes
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: text/plain
+
+nombre=Sede
+
+### 3.10 JSON mal formado -> 400
+POST {{baseUrl}}/sedes
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{ "nombre": "Sede", }
+
+
+#######################################################################
+# 4. SALAS
+#######################################################################
+
+### 4.1 Listar salas disponibles -> 200
+GET {{baseUrl}}/salas
+Authorization: Bearer {{tokenAna}}
+
+### 4.2 Filtrar por sede y capacidad mínima -> 200
+GET {{baseUrl}}/salas?codigoSede={{sedeMiraflores}}&capacidadMinima=6
+Authorization: Bearer {{tokenAna}}
+
+### 4.3 Incluir salas inactivas (Sala Olivar) -> 200
+GET {{baseUrl}}/salas?incluirInactivas=true
+Authorization: Bearer {{tokenAna}}
+
+### 4.4 Filtro inválido -> 400
+GET {{baseUrl}}/salas?capacidadMinima=cero
+Authorization: Bearer {{tokenAna}}
+
+### 4.5 Obtener una sala -> 200
+GET {{baseUrl}}/salas/{{salaPacifico}}
+Authorization: Bearer {{tokenAna}}
+
+### 4.6 Disponibilidad de la Sala Pacífico mañana (bloques ocupados y libres) -> 200
+GET {{baseUrl}}/salas/{{salaPacifico}}/disponibilidad?fecha={{manana}}
+Authorization: Bearer {{tokenAna}}
+
+### 4.7 Crear sala (admin) -> 201
+# @name crearSala
+POST {{baseUrl}}/salas
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "codigoSede": "{{sedeSanIsidro}}",
+  "nombre": "Sala Rímac",
+  "capacidad": 8,
+  "precioHora": 42.50
+}
+
+### 4.8 Crear sala en una sede que no existe -> 404
+POST {{baseUrl}}/salas
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "codigoSede": "10000000-0000-4000-8000-000000000999",
+  "nombre": "Sala Fantasma",
+  "capacidad": 4,
+  "precioHora": 20
+}
+
+### 4.9 Actualizar sala (admin) -> 200
+PATCH {{baseUrl}}/salas/{{crearSala.response.body.codigo}}
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "capacidad": 10,
+  "precioHora": 48
+}
+
+### 4.10 Desactivar sala, baja lógica (admin) -> 204
+DELETE {{baseUrl}}/salas/{{crearSala.response.body.codigo}}
+Authorization: Bearer {{tokenAdmin}}
+
+
+#######################################################################
+# 5. RESERVAS (POST ejecuta dbo.sp_RegistrarReserva)
+#######################################################################
+
+### 5.1 Registrar reserva: Ana, Sala Pacífico, mañana 15:00-17:00 -> 201
+# @name crearReserva
+POST {{baseUrl}}/reservas
+Authorization: Bearer {{tokenAna}}
+Content-Type: application/json
+
+{
+  "codigoSala": "{{salaPacifico}}",
+  "fechaInicio": "{{manana}}T15:00:00-05:00",
+  "fechaFin": "{{manana}}T17:00:00-05:00",
+  "cantidadAsistentes": 8,
+  "motivo": "Presentación a cliente"
+}
+
+### 5.2 Mismo horario y sala por otro usuario -> 409 (SP error 50020: sala ocupada)
+POST {{baseUrl}}/reservas
+Authorization: Bearer {{tokenLuis}}
+Content-Type: application/json
+
+{
+  "codigoSala": "{{salaPacifico}}",
+  "fechaInicio": "{{manana}}T16:00:00-05:00",
+  "fechaFin": "{{manana}}T18:00:00-05:00",
+  "cantidadAsistentes": 4
+}
+
+### 5.3 Ana ya tiene reserva a esa hora en otra sala -> 409 (SP error 50021)
+POST {{baseUrl}}/reservas
+Authorization: Bearer {{tokenAna}}
+Content-Type: application/json
+
+{
+  "codigoSala": "{{salaHuaca}}",
+  "fechaInicio": "{{manana}}T16:00:00-05:00",
+  "fechaFin": "{{manana}}T17:00:00-05:00",
+  "cantidadAsistentes": 3
+}
+
+### 5.4 Supera la capacidad (Cabina Focus = 2) -> 400 (SP error 50005)
+POST {{baseUrl}}/reservas
+Authorization: Bearer {{tokenLuis}}
+Content-Type: application/json
+
+{
+  "codigoSala": "{{cabinaFocus}}",
+  "fechaInicio": "{{pasadoManana}}T10:00:00-05:00",
+  "fechaFin": "{{pasadoManana}}T11:00:00-05:00",
+  "cantidadAsistentes": 5
+}
+
+### 5.5 Fecha pasada -> 400 (SP error 50002)
+POST {{baseUrl}}/reservas
+Authorization: Bearer {{tokenLuis}}
+Content-Type: application/json
+
+{
+  "codigoSala": "{{salaPuente}}",
+  "fechaInicio": "{{ayer}}T10:00:00-05:00",
+  "fechaFin": "{{ayer}}T11:00:00-05:00",
+  "cantidadAsistentes": 2
+}
+
+### 5.6 Duración menor a 30 minutos -> 400 (SP error 50003)
+POST {{baseUrl}}/reservas
+Authorization: Bearer {{tokenLuis}}
+Content-Type: application/json
+
+{
+  "codigoSala": "{{salaPuente}}",
+  "fechaInicio": "{{pasadoManana}}T10:00:00-05:00",
+  "fechaFin": "{{pasadoManana}}T10:15:00-05:00",
+  "cantidadAsistentes": 2
+}
+
+### 5.7 Sala inactiva (Sala Olivar) -> 409 (SP error 50011)
+POST {{baseUrl}}/reservas
+Authorization: Bearer {{tokenLuis}}
+Content-Type: application/json
+
+{
+  "codigoSala": "{{salaOlivarInactiva}}",
+  "fechaInicio": "{{pasadoManana}}T10:00:00-05:00",
+  "fechaFin": "{{pasadoManana}}T11:00:00-05:00",
+  "cantidadAsistentes": 2
+}
+
+### 5.8 Validación del DTO: fecha sin zona horaria y asistentes en texto -> 400
+POST {{baseUrl}}/reservas
+Authorization: Bearer {{tokenLuis}}
+Content-Type: application/json
+
+{
+  "codigoSala": "{{salaPuente}}",
+  "fechaInicio": "{{pasadoManana}} 10:00",
+  "fechaFin": "{{pasadoManana}}T11:00:00-05:00",
+  "cantidadAsistentes": "dos"
+}
+
+### 5.9 Un usuario no puede reservar a nombre de otro -> 403
+POST {{baseUrl}}/reservas
+Authorization: Bearer {{tokenLuis}}
+Content-Type: application/json
+
+{
+  "codigoSala": "{{salaPuente}}",
+  "fechaInicio": "{{pasadoManana}}T12:00:00-05:00",
+  "fechaFin": "{{pasadoManana}}T13:00:00-05:00",
+  "cantidadAsistentes": 2,
+  "codigoUsuario": "{{usuarioCarla}}"
+}
+
+### 5.10 El admin registra una reserva a nombre de Carla -> 201
+POST {{baseUrl}}/reservas
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "codigoSala": "{{salaPuente}}",
+  "fechaInicio": "{{pasadoManana}}T12:00:00-05:00",
+  "fechaFin": "{{pasadoManana}}T13:00:00-05:00",
+  "cantidadAsistentes": 3,
+  "motivo": "Registrada por el administrador",
+  "codigoUsuario": "{{usuarioCarla}}"
+}
+
+### 5.11 Disponibilidad actualizada: 15:00-17:00 ya aparece ocupado -> 200
+GET {{baseUrl}}/salas/{{salaPacifico}}/disponibilidad?fecha={{manana}}
+Authorization: Bearer {{tokenAna}}
+
+### 5.12 Mis reservas (Ana) -> 200
+GET {{baseUrl}}/reservas/mias
+Authorization: Bearer {{tokenAna}}
+
+### 5.13 Mis reservas confirmadas de mañana -> 200
+GET {{baseUrl}}/reservas/mias?estado=CONFIRMADA&fecha={{manana}}
+Authorization: Bearer {{tokenAna}}
+
+### 5.14 Ver una reserva propia -> 200
+GET {{baseUrl}}/reservas/{{crearReserva.response.body.codigo}}
+Authorization: Bearer {{tokenAna}}
+
+### 5.15 Ver la reserva de otro usuario -> 403
+GET {{baseUrl}}/reservas/{{crearReserva.response.body.codigo}}
+Authorization: Bearer {{tokenLuis}}
+
+### 5.16 Todas las reservas de una sala (admin) -> 200
+GET {{baseUrl}}/reservas?codigoSala={{salaPacifico}}
+Authorization: Bearer {{tokenAdmin}}
+
+### 5.17 Listar todas las reservas con rol usuario -> 403
+GET {{baseUrl}}/reservas
+Authorization: Bearer {{tokenLuis}}
+
+### 5.18 Cancelar la reserva propia -> 200 (estado CANCELADA)
+PATCH {{baseUrl}}/reservas/{{crearReserva.response.body.codigo}}/cancelar
+Authorization: Bearer {{tokenAna}}
+
+### 5.19 Cancelarla otra vez -> 409
+PATCH {{baseUrl}}/reservas/{{crearReserva.response.body.codigo}}/cancelar
+Authorization: Bearer {{tokenAna}}
+
+
+#######################################################################
+# 6. USUARIOS (solo admin)
+#######################################################################
+
+### 6.1 Listar usuarios -> 200
+GET {{baseUrl}}/usuarios
+Authorization: Bearer {{tokenAdmin}}
+
+### 6.2 Obtener un usuario -> 200
+GET {{baseUrl}}/usuarios/{{usuarioLuis}}
+Authorization: Bearer {{tokenAdmin}}
+
+### 6.3 Listar usuarios con rol usuario -> 403
+GET {{baseUrl}}/usuarios
+Authorization: Bearer {{tokenAna}}
+
+### 6.4 Desactivar a Luis (se invalida su sesión en Redis) -> 200
+PATCH {{baseUrl}}/usuarios/{{usuarioLuis}}/estado
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "activo": false
+}
+
+### 6.5 Luis desactivado intenta consultar -> 403
+GET {{baseUrl}}/salas
+Authorization: Bearer {{tokenLuis}}
+
+### 6.6 Reactivar a Luis -> 200
+PATCH {{baseUrl}}/usuarios/{{usuarioLuis}}/estado
+Authorization: Bearer {{tokenAdmin}}
+Content-Type: application/json
+
+{
+  "activo": true
+}
+
+
+#######################################################################
+# 7. MÉTRICAS (Redis) Y CIERRE DE SESIÓN
+#######################################################################
+
+### 7.1 Métricas de peticiones del día, guardadas en Redis (admin) -> 200
+GET {{baseUrl}}/salud/metricas
+Authorization: Bearer {{tokenAdmin}}
+
+### 7.2 Cerrar sesión de Ana: revoca su token en Redis -> 204
+POST {{baseUrl}}/auth/cerrar-sesion
+Authorization: Bearer {{tokenAna}}
+
+### 7.3 El token revocado ya no sirve -> 401 (volver a ejecutar 1.2 para obtener otro)
+GET {{baseUrl}}/sedes
+Authorization: Bearer {{tokenAna}}

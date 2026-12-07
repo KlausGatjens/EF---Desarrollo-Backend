@@ -1,0 +1,21 @@
+# Dependencias (el enunciado pide no subir node_modules ni package-lock.json)
+node_modules/
+package-lock.json
+
+# Compilación
+dist/
+*.tsbuildinfo
+coverage/
+
+# Variables de entorno reales (solo se sube .env.example)
+.env
+.env.*
+!.env.example
+
+# Editor / sistema operativo
+.vscode/*
+!.vscode/settings.json
+.idea/
+*.log
+Thumbs.db
+.DS_Store

@@ -1,0 +1,138 @@
+{
+  "realm": "coworking",
+  "displayName": "Coworking - Gestión de Reservas",
+  "enabled": true,
+  "sslRequired": "external",
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "accessTokenLifespan": 1800,
+  "ssoSessionIdleTimeout": 3600,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Administrador del coworking: gestiona sedes, salas, usuarios y todas las reservas"
+      },
+      {
+        "name": "usuario",
+        "description": "Usuario que consulta salas y gestiona sus propias reservas"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "coworking-api",
+      "name": "API de reservas de coworking",
+      "description": "Cliente público. Direct Access Grants habilitado para obtener tokens desde request.http.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:*"
+      ],
+      "webOrigins": [
+        "+"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "email": "admin@mythos.test",
+      "emailVerified": true,
+      "firstName": "Administrador",
+      "lastName": "Coworking",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Admin123*",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin",
+        "usuario"
+      ]
+    },
+    {
+      "username": "ana",
+      "email": "ana.torres@mythos.test",
+      "emailVerified": true,
+      "firstName": "Ana",
+      "lastName": "Torres",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Ana123*",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "usuario"
+      ]
+    },
+    {
+      "username": "luis",
+      "email": "luis.ramirez@mythos.test",
+      "emailVerified": true,
+      "firstName": "Luis",
+      "lastName": "Ramírez",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Luis123*",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "usuario"
+      ]
+    },
+    {
+      "username": "carla",
+      "email": "carla.mendoza@mythos.test",
+      "emailVerified": true,
+      "firstName": "Carla",
+      "lastName": "Mendoza",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Carla123*",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "usuario"
+      ]
+    },
+    {
+      "username": "jorge",
+      "email": "jorge.salazar@mythos.test",
+      "emailVerified": true,
+      "firstName": "Jorge",
+      "lastName": "Salazar",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Jorge123*",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "usuario"
+      ]
+    }
+  ]
+}
