@@ -1,0 +1,38 @@
+# Servicios de apoyo para desarrollo local (opcional: requiere Docker).
+#   docker compose up -d
+# Después, ejecutar los scripts del repositorio EF---Desarrollo-Backend---SQL
+# sobre el SQL Server del contenedor (localhost,1433 / usuario sa).
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Coworking#2026"
+      MSSQL_PID: Developer
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-datos:/var/opt/mssql
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-datos:/data
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:latest
+    command: ["start-dev", "--import-realm", "--http-port=8080"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./keycloak/realm-coworking.json:/opt/keycloak/data/import/realm-coworking.json:ro
+
+volumes:
+  sqlserver-datos:
+  redis-datos:
